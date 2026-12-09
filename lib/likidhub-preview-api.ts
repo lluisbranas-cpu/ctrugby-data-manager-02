@@ -1,6 +1,6 @@
 import "server-only";
 import { previewLikidHubClubs, previewLikidHubFeaturedSummaries, previewLikidHubParticipations, previewLikidHubPlayers } from "@/lib/likidhub-preview";
-import { readPlayerNickname } from "@/lib/player-nicknames";
+import { readPlayerNicknames } from "@/lib/player-nicknames";
 
 type PreviewPlayer = {
   id: string; first_name: string; last_name: string | null; published: boolean;
@@ -15,10 +15,13 @@ type PreviewParticipation = {
 
 const noStore = { "Cache-Control": "private, no-store", Vary: "Cookie" };
 
-async function previewData() {
+async function previewData(options: { includeParticipations?: boolean } = {}) {
+  const participationsPromise = options.includeParticipations
+    ? previewLikidHubParticipations() as Promise<{ rows?: PreviewParticipation[] }>
+    : Promise.resolve({ rows: [] as PreviewParticipation[] });
   const [players, participations, clubs, featured] = await Promise.all([
     previewLikidHubPlayers() as Promise<PreviewPlayer[]>,
-    previewLikidHubParticipations() as Promise<{ rows?: PreviewParticipation[] }>,
+    participationsPromise,
     previewLikidHubClubs(),
     previewLikidHubFeaturedSummaries().catch((error: Error) => {
       if (/likidhub_preview_featured_summary|schema cache/i.test(error.message)) return [];
@@ -30,7 +33,7 @@ async function previewData() {
 
 export async function likidHubPreviewPlayersResponse() {
   const { players, participations, clubs, featured } = await previewData();
-  const nicknames = new Map(await Promise.all(players.map(async (player) => [player.id, await readPlayerNickname(player.id).catch(() => null)] as const)));
+  const nicknames = await readPlayerNicknames(players.map((player) => player.id));
   const counts = new Map<string, number>();
   for (const row of participations) counts.set(row.player_id, (counts.get(row.player_id) ?? 0) + 1);
   const featuredByPlayer = new Map(featured.map((row) => [row.player_id, row]));
@@ -58,7 +61,7 @@ export async function likidHubPreviewPlayersResponse() {
 }
 
 export async function likidHubPreviewParticipationsResponse() {
-  const { players, participations, clubs } = await previewData();
+  const { players, participations, clubs } = await previewData({ includeParticipations: true });
   const playersById = new Map(players.map((player) => [player.id, player]));
   const years = new Map<number, Set<string>>();
   for (const row of participations) {
