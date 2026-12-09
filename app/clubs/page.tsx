@@ -43,6 +43,7 @@ export default function ClubsPage() {
   const isLikid = /^\/rugby\/likid(?:\/|$)/.test(pathname);
   const [state, setState] = useState<State | null>(null);
   const [federations, setFederations] = useState<Federation[]>([]);
+  const [federationsLoaded, setFederationsLoaded] = useState(false);
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Club | null>(null);
@@ -71,7 +72,16 @@ export default function ClubsPage() {
       .catch(() => { if (!controller.signal.aborted) setNotice("No se han podido cargar los clubs publicados. Recarga para reintentar."); });
     return () => controller.abort();
   }, []);
-  useEffect(() => { void fetch("/api/federaciones", { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((data) => setFederations(data?.federations ?? [])).catch(() => setFederations([])); }, []);
+  useEffect(() => {
+    if (directoryView === "clubs" || federationsLoaded) return;
+    const controller = new AbortController();
+    void fetch("/api/federaciones", { cache: "no-store", signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => setFederations(data?.federations ?? []))
+      .catch(() => { if (!controller.signal.aborted) setFederations([]); })
+      .finally(() => { if (!controller.signal.aborted) setFederationsLoaded(true); });
+    return () => controller.abort();
+  }, [directoryView, federationsLoaded]);
   const clubs = useMemo(() => {
     const text = query.trim().toLocaleLowerCase("es-ES");
     return (state?.clubs ?? []).filter((club) => directoryScope === "all" || club.player_count > 0).filter((club) => !text || [club.name, club.id, club.city, club.province, club.country, ...(club.teams ?? []).flatMap((team) => [team.name, team.category, team.league])].some((value) => value.toLocaleLowerCase("es-ES").includes(text))).sort((a, b) => {
