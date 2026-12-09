@@ -17,7 +17,7 @@ import { mergeMilestoneTrajectory } from "@/lib/milestone-trajectory";
 import { applyManualSelectionCallups, readManualSelectionCallups, selectionFederationIds, type SelectionRecord } from "@/lib/manual-selection-callups";
 import { readProfessionalCategories, type ProfessionalClubMilestone } from "@/lib/professional-club-milestones";
 import { readPlayerNews } from "@/lib/player-news";
-import { readPlayerNickname } from "@/lib/player-nicknames";
+import { readPlayerNicknames } from "@/lib/player-nicknames";
 import { likidHubPreviewReadOnly } from "@/lib/likidhub-preview";
 import { likidHubPreviewPlayersResponse } from "@/lib/likidhub-preview-api";
 
@@ -278,8 +278,8 @@ const professionalClubs = (professionalClubsByPlayer: Map<string, Set<string>>, 
 const professionalClubRecords = (professionalClubRecordsByPlayer: Map<string, ProfessionalClubRecord[]>, playerId: string) =>
   [...(professionalClubRecordsByPlayer.get(playerId) ?? [])].sort((a, b) => a.club_name.localeCompare(b.club_name, "es"));
 const withPlayerNicknames = async <T extends { id: string }>(players: T[]) => {
-  const nicknames = await Promise.all(players.map((player) => readPlayerNickname(player.id).catch(() => null)));
-  return players.map((player, index) => ({ ...player, nickname: nicknames[index] }));
+  const nicknames = await readPlayerNicknames(players.map((player) => player.id));
+  return players.map((player) => ({ ...player, nickname: nicknames.get(player.id) ?? null }));
 };
 
 async function localPlayerDeletionLinks(playerId: string) {
