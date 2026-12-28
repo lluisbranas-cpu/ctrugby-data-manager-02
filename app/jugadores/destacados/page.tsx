@@ -204,11 +204,61 @@ export default function SelectedPlayersPage() {
           {state.admin && <FeaturedOrderTable players={allSelected} order={featuredOrder} onSaved={setFeaturedOrder} />}
           <section className="grid grid-cols-4 gap-2">{summaryStats.map((item) => <button type="button" key={item.key} onClick={() => setActiveFilter(item.key)} aria-pressed={activeFilter === item.key} className={`rounded-[8px] border px-3 py-2 text-left shadow-sm ${activeFilter === item.key ? "border-red-300 bg-red-50" : "border-neutral-200 bg-white"}`}><b className="block text-xl font-black leading-none text-neutral-950">{item.value}</b><span className="mt-1 block truncate text-[10px] font-black uppercase tracking-[.08em] text-neutral-500">{item.label}</span></button>)}</section><p className="rounded-[8px] border border-neutral-200 bg-white px-4 py-3 text-sm font-semibold text-neutral-600 shadow-sm">Jugadores que han sido convocados al menos una vez por una federación o que tienen registro en clubs profesionales.</p>
           <section className="directory-filter-toolbar player-directory-toolbar">{hasGenderData && <label className="player-year-filter player-gender-select selected"><select value={gender} onChange={(event) => setGender(event.target.value as "all" | "M" | "F")} aria-label="Filtrar por género"><option value="all">Todos los géneros</option><option value="M">Masculino</option><option value="F">Femenino</option></select></label>}<label className="directory-search"><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar jugador, club o selección..." aria-label="Buscar destacado" /></label></section>
-          <section className="grid gap-3 xl:grid-cols-2">{rows.map((row) => <article key={row.player.id} id={"player-activity-" + row.player.id} className="grid grid-cols-[minmax(0,1fr)_120px] gap-4 rounded-[8px] sm:grid-cols-[minmax(0,1fr)_160px] border border-neutral-200 bg-white p-4 shadow-sm">
-            <div className="flex min-w-0 flex-col items-start gap-3"><span className="relative flex aspect-square w-56 max-w-full items-center justify-center overflow-hidden rounded-full bg-neutral-100 text-5xl font-black text-neutral-400"><i aria-hidden="true" className="not-italic">{row.player.first_name.slice(0, 1)}</i><img src={playerPhotoUrl(state, row.player.id)} alt={`Foto de ${fullName(row.player)}`} className="absolute inset-0 h-full w-full rounded-full object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} /></span><div className="w-full min-w-0"><Link href={`/jugadores/${row.player.id}`} className="selected-player-name"><span>{row.player.first_name}</span>{row.player.last_name && <strong>{row.player.last_name}</strong>}</Link><p className="mt-1 text-xs font-semibold text-neutral-600">{[genderLabel(row.player.profile?.category), row.player.profile?.birth_year ? `Nac. ${row.player.profile.birth_year}` : null, rugbyPositionLabel(row.currentSeason?.position_text ?? null)].filter(Boolean).join(" · ")}</p>{state.admin && <div className="mt-3"><Link href={`/jugadores/${row.player.id}`} className="rounded-[8px] border border-neutral-300 px-3 py-1.5 text-xs font-black text-neutral-800">Editar ficha</Link> <span className="inline-flex flex-col items-center gap-1 align-top"><button type="button" disabled title="Próximamente: buscar noticias y convocatorias para revisar en el chat" className="inline-flex items-center gap-1 rounded-[8px] border border-neutral-200 px-3 py-1.5 text-xs font-black text-neutral-400 disabled:cursor-not-allowed"><span aria-hidden="true">♻</span> Actualizar</button><small className="text-[10px] font-normal text-neutral-500">Última actualización: 28/10/2026</small></span></div>}</div></div>
-            <div className="flex flex-col items-center gap-2 border-l border-neutral-100 pl-3 text-center"><p className="mt-1 w-full text-center text-[10px] font-black uppercase tracking-[.14em] text-neutral-500">Convocatorias</p>{row.nationalFederations.map((id) => <FederationBadge key={id} id={id} count={federationCount(row.player, id)} playerId={row.player.id} />)}{row.regionalFederations.map((id) => <FederationBadge key={id} id={id} count={federationCount(row.player, id)} playerId={row.player.id} />)}<p className="w-full text-center text-[10px] font-black uppercase tracking-[.14em] text-neutral-500">Participaciones</p><PlayerActivityLink playerId={row.player.id} kind="participaciones" className="selected-participation-badge" aria-label={"Ver participaciones de " + fullName(row.player)}><span className="flex max-w-24 flex-wrap items-center justify-center gap-1">{[...new Map((newsByPlayer.get(row.player.id) ?? []).filter((item) => item.type === "participacion" && item.participation?.kind === "campus" && item.participation.campus_id).map((item) => [item.participation!.campus_id!, item])).values()].map((item) => <img key={item.participation!.campus_id} src={item.image_url ?? `/api/hitos/profesionales/categorias/${encodeURIComponent(item.participation!.campus_id!)}/escudo`} alt={`Escudo de ${item.title.replace(/ · \d{4}$/, "")}`} title={item.title.replace(/ · \d{4}$/, "")} className="!h-9 !w-9 !object-contain" />)}</span><b>{row.player.participation_count ?? 0}</b></PlayerActivityLink><PlayerNewsPanel playerId={row.player.id} admin={state.admin} initialNews={newsByPlayer.get(row.player.id) ?? []} /></div>
-            <div className="col-span-full min-w-0 border-t border-neutral-100 pt-1"><TrajectorySummary groups={row.trajectoryGroups} playerId={row.player.id} professionalRecords={row.professionalClubRecords} /></div>
-          </article>)}</section>
+          <section className="grid gap-4">
+            {rows.map((row) => {
+              const currentGroup = row.trajectoryGroups.find((group) => group.name === row.currentClubName);
+              const groupSeasons = currentGroup?.seasons ?? (row.currentSeason ? [row.currentSeason] : []);
+              const earliest = groupSeasons.length ? groupSeasons[groupSeasons.length - 1].season_year : null;
+              const latest = groupSeasons.length ? groupSeasons[0].season_year : null;
+              const currentRange = earliest && latest ? earliest === latest ? seasonLabel(latest) : `${seasonLabel(earliest)} – ${seasonLabel(latest)}` : null;
+              const currentCategories = [...new Set(groupSeasons.flatMap((season) => [season.playing_category, season.competition_category]).filter(Boolean))];
+              const campusNews = [...new Map((newsByPlayer.get(row.player.id) ?? []).filter((item) => item.type === "participacion" && item.participation?.kind === "campus" && item.participation.campus_id).map((item) => [item.participation!.campus_id!, item])).values()];
+              return <article key={row.player.id} id={"player-activity-" + row.player.id} className="overflow-hidden rounded-[22px] border border-neutral-200 bg-white shadow-sm">
+                <div className="grid gap-5 p-4 sm:grid-cols-[minmax(0,1.12fr)_minmax(250px,.88fr)] sm:p-6">
+                  <div className="flex min-w-0 flex-col items-center text-center sm:items-start sm:text-left">
+                    <span className="relative mb-4 flex aspect-square w-44 max-w-full items-center justify-center overflow-hidden rounded-full border-[5px] border-white bg-neutral-100 text-5xl font-black text-neutral-400 shadow-md sm:w-52">
+                      <i aria-hidden="true" className="not-italic">{row.player.first_name.slice(0, 1)}</i>
+                      <img src={playerPhotoUrl(state, row.player.id)} alt={`Foto de ${fullName(row.player)}`} className="absolute inset-0 h-full w-full rounded-full object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+                    </span>
+                    <Link href={`/jugadores/${row.player.id}`} className="selected-player-name text-left uppercase leading-[.9]">
+                      <span className="block">{row.player.first_name}</span>
+                      {row.player.last_name && <strong className="block">{row.player.last_name}</strong>}
+                    </Link>
+                    <p className="mt-2 text-sm font-semibold text-neutral-700">{[genderLabel(row.player.profile?.category), row.player.profile?.birth_year ? `Nac. ${row.player.profile.birth_year}` : null, rugbyPositionLabel(row.currentSeason?.position_text ?? null)].filter(Boolean).join(" · ")}</p>
+                    {state.admin && <Link href={`/jugadores/${row.player.id}`} className="mt-3 rounded-lg border border-neutral-300 px-3 py-1.5 text-xs font-black text-neutral-800">Editar ficha</Link>}
+                  </div>
+                  <div className="flex min-w-0 flex-col items-center gap-3 border-t border-neutral-200 pt-4 text-center sm:items-start sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0 sm:text-left">
+                    <section className="w-full" aria-label="Convocatorias">
+                      <h2 className="mb-2 text-sm font-black tracking-wide text-slate-900">— CONVOCATORIAS —</h2>
+                      <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
+                        {[...row.nationalFederations, ...row.regionalFederations].map((id) => <FederationBadge key={id} id={id} count={federationCount(row.player, id)} playerId={row.player.id} />)}
+                        {!row.nationalFederations.length && !row.regionalFederations.length && <span className="text-xs text-neutral-500">Sin convocatorias registradas</span>}
+                      </div>
+                    </section>
+                    <section className="w-full" aria-label="Participaciones">
+                      <h2 className="mb-2 text-sm font-black tracking-wide text-slate-900">— PARTICIPACIONES —</h2>
+                      <PlayerActivityLink playerId={row.player.id} kind="participaciones" className="selected-participation-badge" aria-label={`Ver ${row.player.participation_count ?? 0} participaciones de ${fullName(row.player)}`}>
+                        <span className="flex max-w-24 flex-wrap items-center justify-center gap-1">{campusNews.map((item) => <img key={item.participation!.campus_id} src={item.image_url ?? `/api/hitos/profesionales/categorias/${encodeURIComponent(item.participation!.campus_id!)}/escudo`} alt={`Escudo de ${item.title.replace(/ · \\d{4}$/, "")}`} title={item.title.replace(/ · \\d{4}$/, "")} className="!h-9 !w-9 !object-contain" />)}</span>
+                        <b>{row.player.participation_count ?? 0}</b>
+                      </PlayerActivityLink>
+                    </section>
+                    <div className="w-full"><PlayerNewsPanel playerId={row.player.id} admin={state.admin} initialNews={newsByPlayer.get(row.player.id) ?? []} /></div>
+                  </div>
+                </div>
+                <div className="grid gap-3 border-t border-neutral-200 bg-slate-50/60 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(220px,.9fr)] sm:items-center sm:px-6">
+                  <div className="min-w-0">
+                    <span className="inline-flex items-center gap-2 rounded-t-lg bg-slate-900 px-3 py-1.5 text-sm font-black italic text-white">EQUIPO ACTUAL <i aria-hidden="true" className="h-4 w-1 -skew-x-12 bg-red-600" /></span>
+                    <p className="mt-2 text-sm font-black text-slate-900">{currentRange ?? "Temporada no registrada"}</p>
+                    {currentCategories.length > 0 && <p className="text-sm font-semibold text-neutral-700">{currentCategories.join(" / ")}</p>}
+                  </div>
+                  <div className="flex min-w-0 items-center justify-center gap-3 border-t border-neutral-200 pt-3 sm:justify-start sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
+                    {row.currentClub?.id && <img src={clubShieldUrl(row.currentClub.id) ?? ""} alt={row.currentClubName ? `Escudo de ${row.currentClubName}` : "Escudo del club"} className="h-12 w-12 shrink-0 object-contain" onError={(event) => { event.currentTarget.style.display = "none"; }} />}
+                    <b className="min-w-0 text-lg font-black leading-tight text-slate-900">{row.currentClubName ?? "Club actual sin registrar"}</b>
+                  </div>
+                </div>
+              </article>;
+            })}
+          </section>
           {!rows.length && <div className="catalog-empty">No hay destacados Rugby que coincidan con estos filtros.</div>}
         </>}
       </div>
